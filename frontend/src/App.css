@@ -207,3 +207,22 @@ td button:hover {
     margin-bottom: 8px;
   }
 }
+.notification {
+  padding: 12px;
+  margin: 15px auto;
+  border-radius: 8px;
+  font-weight: bold;
+  text-align: center;
+}
+
+.notification.success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 1px solid #28a745;
+}
+
+.notification.error {
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #dc3545;
+}

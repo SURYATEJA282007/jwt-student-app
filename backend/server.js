@@ -7,6 +7,7 @@ const bcrypt = require("bcryptjs");
 require("dotenv").config();
 
 const Student = require("./models/Student");
+const Counter = require("./models/Counter");
 
 const app = express();
 
@@ -134,12 +135,13 @@ app.get("/api/students", verifyToken, async (req, res) => {
     }
 });
 
+
+
 // ADD NEW STUDENT
 app.post("/api/students", verifyToken, async (req, res) => {
     try {
         const { name, course } = req.body;
 
-        // Validate input
         if (
             typeof name !== "string" ||
             typeof course !== "string" ||
@@ -151,14 +153,14 @@ app.post("/api/students", verifyToken, async (req, res) => {
             });
         }
 
-        // Check for duplicate student
+        // Check duplicate student
         const existingStudent = await Student.findOne({
             name: {
-                $regex: `^${name.trim()}$`,
+                $regex: `^${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
                 $options: "i"
             },
             course: {
-                $regex: `^${course.trim()}$`,
+                $regex: `^${course.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
                 $options: "i"
             }
         });
@@ -169,8 +171,16 @@ app.post("/api/students", verifyToken, async (req, res) => {
             });
         }
 
-        // Create new student
+        // Generate next sequential ID
+        const counter = await Counter.findOneAndUpdate(
+            { _id: "studentId" },
+            { $inc: { sequence: 1 } },
+            { new: true, upsert: true }
+        );
+
+        // Create student
         const newStudent = new Student({
+            studentId: counter.sequence,
             name: name.trim(),
             course: course.trim()
         });
@@ -185,11 +195,18 @@ app.post("/api/students", verifyToken, async (req, res) => {
     } catch (error) {
         console.error("Add student error:", error.message);
 
+        if (error.code === 11000) {
+            return res.status(409).json({
+                message: "Duplicate student or ID detected!"
+            });
+        }
+
         res.status(500).json({
             message: "Failed to add student"
         });
     }
 });
+
 
 // DELETE STUDENT
 app.delete("/api/students/:id", verifyToken, async (req, res) => {

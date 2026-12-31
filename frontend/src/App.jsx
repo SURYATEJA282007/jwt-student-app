@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import axios from "axios";
 import "./App.css";
 
@@ -16,6 +16,13 @@ function App() {
   const [name, setName] = useState("");
   const [course, setCourse] = useState("");
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("");
+
+  // Notification
+  const showMessage = (text, type) => {
+    setMessage(text);
+    setMessageType(type);
+  };
 
   // Login
   const handleLogin = async (e) => {
@@ -31,12 +38,14 @@ function App() {
 
       localStorage.setItem("token", receivedToken);
       setToken(receivedToken);
-      setMessage("Login successful!");
+
+      showMessage("Login successful!", "success");
 
       await fetchStudents(receivedToken);
     } catch (error) {
-      setMessage(
-        error.response?.data?.message || "Login failed"
+      showMessage(
+        error.response?.data?.message || "Login failed",
+        "error"
       );
     }
   };
@@ -55,21 +64,32 @@ function App() {
 
       setStudents(response.data.students);
     } catch (error) {
-      setMessage(
+      showMessage(
         error.response?.data?.message ||
-        "Unable to fetch students"
+        "Unable to fetch students",
+        "error"
       );
     }
   };
+
+  // Automatically load students after login
+  useEffect(() => {
+    if (token) {
+      fetchStudents(token);
+    }
+  }, []);
 
   // Add student
   const addStudent = async (e) => {
     e.preventDefault();
 
     try {
-      await axios.post(
+      const response = await axios.post(
         `${API}/students`,
-        { name, course },
+        {
+          name: name.trim(),
+          course: course.trim()
+        },
         {
           headers: {
             Authorization: `Bearer ${token}`
@@ -79,19 +99,35 @@ function App() {
 
       setName("");
       setCourse("");
-      setMessage("Student added successfully!");
+
+      showMessage(
+        response.data.message || "Student added successfully!",
+        "success"
+      );
 
       await fetchStudents();
+
     } catch (error) {
-      setMessage(
-        error.response?.data?.message ||
-        "Unable to add student"
-      );
+      if (error.response?.status === 409) {
+        showMessage(
+          "⚠️ Student already exists! Duplicate record not allowed.",
+          "error"
+        );
+      } else {
+        showMessage(
+          error.response?.data?.message || "Unable to add student",
+          "error"
+        );
+      }
     }
   };
 
   // Delete student
   const deleteStudent = async (id) => {
+    if (!window.confirm("Are you sure you want to delete this student?")) {
+      return;
+    }
+
     try {
       await axios.delete(
         `${API}/students/${id}`,
@@ -103,10 +139,13 @@ function App() {
       );
 
       await fetchStudents();
-      setMessage("Student deleted successfully!");
+
+      showMessage("Student deleted successfully!", "success");
+
     } catch (error) {
-      setMessage(
-        error.response?.data?.message || "Delete failed"
+      showMessage(
+        error.response?.data?.message || "Delete failed",
+        "error"
       );
     }
   };
@@ -116,17 +155,26 @@ function App() {
     localStorage.removeItem("token");
     setToken("");
     setStudents([]);
-    setMessage("Logged out successfully");
+    setUsername("");
+    setPassword("");
+
+    showMessage("Logged out successfully", "success");
   };
 
   return (
     <div className="container">
+
       <h1>Secure Student Management</h1>
 
-      <p className="message">{message}</p>
+      {message && (
+        <div className={`notification ${messageType}`}>
+          {message}
+        </div>
+      )}
 
       {!token ? (
         <form onSubmit={handleLogin} className="login">
+
           <h2>User Login</h2>
 
           <input
@@ -146,20 +194,25 @@ function App() {
           />
 
           <button type="submit">Login</button>
+
         </form>
       ) : (
         <div>
+
           <h2>Student Dashboard</h2>
 
           <p>JWT Authentication Successful!</p>
 
-          <button onClick={logout}>Logout</button>
+          <button onClick={logout}>
+            Logout
+          </button>
 
           <button onClick={() => fetchStudents()}>
             Get Students
           </button>
 
           <form onSubmit={addStudent} className="add-form">
+
             <h3>Add New Student</h3>
 
             <input
@@ -176,7 +229,10 @@ function App() {
               required
             />
 
-            <button type="submit">Add Student</button>
+            <button type="submit">
+              Add Student
+            </button>
+
           </form>
 
           <h3>Student List</h3>
@@ -184,7 +240,7 @@ function App() {
           <table>
             <thead>
               <tr>
-                <th>ID</th>
+                <th>Student ID</th>
                 <th>Name</th>
                 <th>Course</th>
                 <th>Action</th>
@@ -192,14 +248,16 @@ function App() {
             </thead>
 
             <tbody>
-              {students.map((student) => (
-                <tr key={student.id}>
-                  <td>{student.id}</td>
+              {students.map((student, index) => (
+                <tr key={student._id || student.id}>
+                  <td>{student.studentId ?? "Not assigned"}</td>
                   <td>{student.name}</td>
                   <td>{student.course}</td>
                   <td>
                     <button
-                      onClick={() => deleteStudent(student.id)}
+                      onClick={() =>
+                        deleteStudent(student._id || student.id)
+                      }
                     >
                       Delete
                     </button>
@@ -208,8 +266,10 @@ function App() {
               ))}
             </tbody>
           </table>
+
         </div>
       )}
+
     </div>
   );
 }
