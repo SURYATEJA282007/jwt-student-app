@@ -236,9 +236,7 @@ function App() {
               {students.length > 0 ? (
                 students.map((student) => (
                   <tr key={student._id}>
-                    <td>
-                      {student.studentId ?? "Not assigned"}
-                    </td>
+                    <td>{student.studentId !== undefined ? student.studentId : "Missing ID"}</td>
                     <td>{student.name}</td>
                     <td>{student.course}</td>
                     <td>
