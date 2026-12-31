@@ -11,14 +11,12 @@ const Counter = require("./models/Counter");
 
 const app = express();
 
-// MIDDLEWARE
 app.use(cors());
 app.use(express.json());
 
-// DEMO USER
-let users = [];
+// ADMIN USER
+const users = [];
 
-// CREATE ADMIN USER
 async function initializeUser() {
     const existingUser = users.find(
         user => user.username === "admin"
@@ -35,7 +33,7 @@ async function initializeUser() {
     }
 }
 
-// LOGIN API
+// LOGIN
 app.post("/api/login", async (req, res) => {
     try {
         const { username, password } = req.body;
@@ -74,7 +72,7 @@ app.post("/api/login", async (req, res) => {
 
         res.json({
             message: "Login successful",
-            token: token,
+            token,
             username: user.username
         });
 
@@ -87,7 +85,7 @@ app.post("/api/login", async (req, res) => {
     }
 });
 
-// JWT AUTHENTICATION MIDDLEWARE
+// JWT AUTHENTICATION
 function verifyToken(req, res, next) {
     const authHeader = req.headers.authorization;
 
@@ -97,35 +95,34 @@ function verifyToken(req, res, next) {
         });
     }
 
-    const token = authHeader.split(" ")[1];
-
     try {
-        const decoded = jwt.verify(
+        const token = authHeader.split(" ")[1];
+
+        req.user = jwt.verify(
             token,
             process.env.JWT_SECRET
         );
 
-        req.user = decoded;
         next();
 
     } catch (error) {
-        return res.status(403).json({
+        res.status(403).json({
             message: "Invalid or expired token"
         });
     }
 }
 
-// GET ALL STUDENTS
+// GET STUDENTS
 app.get("/api/students", verifyToken, async (req, res) => {
     try {
-        const students = await Student.find().sort({
-            studentId: 1
-        });
+        const students = await Student.find()
+            .sort({ studentId: 1 })
+            .lean();
 
         res.json({
             message: "Students retrieved successfully",
             user: req.user.username,
-            students: students
+            students
         });
 
     } catch (error) {
@@ -137,8 +134,7 @@ app.get("/api/students", verifyToken, async (req, res) => {
     }
 });
 
-
-// ADD NEW STUDENT
+// ADD STUDENT
 app.post("/api/students", verifyToken, async (req, res) => {
     try {
         const { name, course } = req.body;
@@ -154,14 +150,17 @@ app.post("/api/students", verifyToken, async (req, res) => {
             });
         }
 
-        // Check duplicate student
+        const cleanName = name.trim();
+        const cleanCourse = course.trim();
+
+        // CHECK DUPLICATES
         const existingStudent = await Student.findOne({
             name: {
-                $regex: `^${name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+                $regex: `^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
                 $options: "i"
             },
             course: {
-                $regex: `^${course.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+                $regex: `^${cleanCourse.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
                 $options: "i"
             }
         });
@@ -172,18 +171,29 @@ app.post("/api/students", verifyToken, async (req, res) => {
             });
         }
 
-        // Generate next sequential ID
+        // GET NEXT STUDENT ID SAFELY
+        const lastStudent = await Student.findOne()
+            .sort({ studentId: -1 })
+            .select("studentId");
+
+        const lastId = lastStudent?.studentId || 0;
+
         const counter = await Counter.findOneAndUpdate(
             { _id: "studentId" },
-            { $inc: { sequence: 1 } },
+            { $max: { sequence: lastId } },
             { new: true, upsert: true }
         );
 
-        // Create student
+        const updatedCounter = await Counter.findOneAndUpdate(
+            { _id: "studentId" },
+            { $inc: { sequence: 1 } },
+            { new: true }
+        );
+
         const newStudent = new Student({
-            studentId: counter.sequence,
-            name: name.trim(),
-            course: course.trim()
+            studentId: updatedCounter.sequence,
+            name: cleanName,
+            course: cleanCourse
         });
 
         await newStudent.save();
@@ -207,7 +217,6 @@ app.post("/api/students", verifyToken, async (req, res) => {
         });
     }
 });
-
 
 // DELETE STUDENT
 app.delete("/api/students/:id", verifyToken, async (req, res) => {
@@ -233,7 +242,7 @@ app.delete("/api/students/:id", verifyToken, async (req, res) => {
         });
 
     } catch (error) {
-        console.error("Delete student error:", error.message);
+        console.error("Delete error:", error.message);
 
         res.status(500).json({
             message: "Failed to delete student"
@@ -246,12 +255,8 @@ const PORT = process.env.PORT || 5000;
 
 async function startServer() {
     try {
-        if (!process.env.JWT_SECRET) {
-            throw new Error("JWT_SECRET is missing");
-        }
-
-        if (!process.env.MONGO_URI) {
-            throw new Error("MONGO_URI is missing");
+        if (!process.env.JWT_SECRET || !process.env.MONGO_URI) {
+            throw new Error("Required environment variables are missing");
         }
 
         await mongoose.connect(process.env.MONGO_URI);

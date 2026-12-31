@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const counterSchema = new mongoose.Schema({
@@ -13,3 +14,4 @@ const counterSchema = new mongoose.Schema({
 });
 
 module.exports = mongoose.model("Counter", counterSchema);
+
