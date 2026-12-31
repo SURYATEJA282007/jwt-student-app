@@ -118,7 +118,9 @@ function verifyToken(req, res, next) {
 // GET ALL STUDENTS
 app.get("/api/students", verifyToken, async (req, res) => {
     try {
-        const students = await Student.find();
+        const students = await Student.find().sort({
+            studentId: 1
+        });
 
         res.json({
             message: "Students retrieved successfully",
@@ -134,7 +136,6 @@ app.get("/api/students", verifyToken, async (req, res) => {
         });
     }
 });
-
 
 
 // ADD NEW STUDENT
