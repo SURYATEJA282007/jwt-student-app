@@ -139,6 +139,7 @@ app.post("/api/students", verifyToken, async (req, res) => {
     try {
         const { name, course } = req.body;
 
+        // Validate input
         if (
             typeof name !== "string" ||
             typeof course !== "string" ||
@@ -150,6 +151,25 @@ app.post("/api/students", verifyToken, async (req, res) => {
             });
         }
 
+        // Check for duplicate student
+        const existingStudent = await Student.findOne({
+            name: {
+                $regex: `^${name.trim()}$`,
+                $options: "i"
+            },
+            course: {
+                $regex: `^${course.trim()}$`,
+                $options: "i"
+            }
+        });
+
+        if (existingStudent) {
+            return res.status(409).json({
+                message: "Student already exists!"
+            });
+        }
+
+        // Create new student
         const newStudent = new Student({
             name: name.trim(),
             course: course.trim()
